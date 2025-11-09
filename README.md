@@ -22,7 +22,6 @@ Contenido principal
 - `runs/`             — salidas de ejecuciones (ej. `classify/basura_cls_run/`).
 - `contador.py`       — script para contar archivos y carpetas dentro de `datos/preparados`.
 - `requisitos.txt`    — lista de dependencias Python usadas (pip).
-- `arbol_proyecto.txt`— listado recursivo del árbol de proyecto.
 
 Requisitos
 ----------
@@ -93,12 +92,10 @@ Consideraciones
 
 Licencia y créditos
 -------------------
-- Este README no incluye materiales con derechos de terceros. Añada una licencia (`LICENSE`) según sus necesidades (por ejemplo MIT o CC-BY).
+- Este proyecto se publica bajo la licencia Creative Commons Attribution 4.0 International (CC BY 4.0).
+  - Texto corto: Usted es libre de compartir (copiar y redistribuir el material) y adaptar (remixar, transformar y construir a partir del material) para cualquier propósito, incluso comercialmente, siempre que atribuya adecuadamente al autor original.
+  - Para más detalles consulte: https://creativecommons.org/licenses/by/4.0/
 
 Contacto
 -------
-- Si necesita que adapte o amplíe instrucciones (más comandos, ejemplos de uso, o un apartado de entrenamiento), dígame qué parte quiere que documente y lo añado.
-
----
-
-Archivo generado automáticamente: `README.md` — versión corta y práctica para poner en la raíz del proyecto.
+- Claudio Borja <cborjas@unemi.edu.ec>
