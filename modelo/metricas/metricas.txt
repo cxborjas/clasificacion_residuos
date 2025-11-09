@@ -1,0 +1,11 @@
+              precision    recall  f1-score   support
+
+      carton       0.97      0.97      0.97        80
+       metal       0.96      0.90      0.93        82
+       papel       0.96      0.95      0.95       118
+    plastico       0.91      0.93      0.92        96
+      vidrio       0.91      0.95      0.93       100
+
+    accuracy                           0.94       476
+   macro avg       0.94      0.94      0.94       476
+weighted avg       0.94      0.94      0.94       476

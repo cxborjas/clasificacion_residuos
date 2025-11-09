@@ -1,0 +1,35 @@
+Créditos del dataset de clasificación de basura
+
+Dataset original:
+- Repositorio: TrashNet (https://github.com/garythung/trashnet)
+- Autor original: Gary Thung
+
+Transformaciones realizadas:
+- Eliminada la carpeta 'trash' para centrar solo en categorías específicas.
+- Carpetas renombradas a:
+    • carton
+    • metal
+    • papel
+    • plastico
+    • vidrio
+- Archivos de imagen renombrados en formato '<clase>_####.ext' (por ejemplo, 'carton_0001.jpg').
+
+Script de preparación (`preparar.py`):
+- Automatiza la división del dataset en dos subconjuntos:
+    • `preparados/train`: 80 % de las imágenes para entrenamiento  
+    • `preparados/val`:   20 % de las imágenes para validación  
+- Crea automáticamente las carpetas por clase dentro de cada subconjunto.
+- Usa una semilla fija (42) para garantizar que el split sea **reproducible** en cada ejecución.
+- Copia (no mueve) los archivos originales, preservando el dataset base.
+
+Razones del diseño:
+- **Organización** clara de los datos según la convención de frameworks de visión por computador (p. ej. YOLOv8).
+- **Reproducibilidad**: mismo split de train/val en cada ejecución.
+- **Flexibilidad**: permite ajustar fácilmente la proporción de validación.
+- **Integridad**: conserva los originales en `originales/` y trabaja sobre copias.
+
+Licencia:
+- El dataset original se distribuye según la licencia indicada en TrashNet (ver LICENSE).
+
+Fecha de procesamiento:
+- abril de 2025

@@ -1,0 +1,27 @@
+1. ¿Qué es yolov8n-cls.pt?
+El archivo yolov8n-cls.pt tiene pesos preentrenados para la arquitectura YOLOv8n orientada a tareas de clasificación de imágenes. 
+Este archivo contiene el state_dict (parámetros entrenados) de un modelo entrenado previamente sobre un gran dataset (p.ej. ImageNet) y ajustado para clasificación.
+
+Los pesos en .pt permiten reutilizar el conocimiento aprendido por el modelo sin necesidad de entrenar desde cero, 
+acelerando la convergencia en tus datos específicos de basura.
+
+2. ¿Qué son los archivos .pt?
+Ficheros generados por PyTorch que almacenan el estado interno de un modelo (pesos y sesgos).
+Suelen contener un diccionario (state_dict) con todos los tensores aprendidos durante el entrenamiento.
+
+Permiten:
+
+    Guardar el progreso de un entrenamiento.
+    Compartir modelos preentrenados para transfer learning.
+    Cargar directamente pesos en la definición de la arquitectura para inferencia o fine-tuning.
+
+3. Procedencia y versión
+
+Proyecto original: Ultralytics YOLOv8 Classification
+Repositorio fuente: https://github.com/ultralytics/ultralytics
+Versión utilizada: v8.1.0 (correspondiente al peso yolov8n-cls.pt)
+Autor: Ultralytics (Gary Thung, Glenn Jocher y colaboradores)
+
+4. Licencia
+Los pesos yolov8n-cls.pt se distribuyen bajo licencia CC BY-NC-SA 4.0 (consulta el repositorio de assets de Ultralytics para detalles).
+El código de Ultralytics está bajo GNU GPL-3.0.

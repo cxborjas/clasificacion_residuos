@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evaluación experimental de un modelo YOLOv8 — Clasificación de residuos (Webcam)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Feather Icons -->
+  <script src="https://unpkg.com/feather-icons"></script>
+  <!-- ONNX Runtime Web -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+</head>
+<body class="bg-white min-h-screen flex flex-col items-center py-8">
+  <header class="text-center mb-6">
+    <h1 class="text-xl font-bold text-gray-800">Evaluación experimental de un modelo YOLOv8 para la clasificación automatizada de residuos sólidos mediante visión por computador</h1>
+    <p class="text-sm text-gray-600 mt-2">Experimental Evaluation of a YOLOv8 Model for Automated Solid Waste Classification Using Computer Vision</p>
+  </header>
+<section id="statusBox" class="mb-4 px-4 py-2 rounded-lg text-sm font-medium bg-yellow-100 text-yellow-800">
+    Cargando modelo…
+    <p id="modelPath" class="text-xs break-all mt-1"></p>
+    <p id="errorMsg" class="text-xs mt-1 hidden"></p>
+  </section>
+
+  <!-- Contenedor principal -->
+  <main class="w-full max-w-xl bg-gray-50 shadow-md rounded-xl p-6 flex flex-col items-center">
+    <!-- Video preview -->
+    <video id="video" autoplay muted playsinline class="w-full max-h-80 rounded-md bg-black"></video>
+    <!-- Canvas para congelar captura -->
+    <canvas id="canvas" class="hidden w-full max-h-80 rounded-md"></canvas>
+
+    <!-- Resultado -->
+    <div id="resultContainer" class="mt-4 text-center hidden">
+      <h2 id="predClass" class="text-2xl font-bold text-blue-800"></h2>
+      <p id="predConf" class="text-gray-700"></p>
+    </div>
+
+    <!-- Botones -->
+    <div class="mt-4 flex gap-4">
+      <button id="btnCam" class="px-4 py-2 rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none">Iniciar Webcam</button>
+      <button id="btnCapture" class="px-4 py-2 rounded-lg text-white bg-green-600 hover:bg-green-700 focus:outline-none" disabled>Tomar foto</button>
+    </div>
+  </main>
+
+  <script>
+    feather.replace();
+
+    // Clases genéricas (etiquetas enfocadas en la clasificación de residuos)
+    const CLASSES = ['CARTÓN', 'METAL', 'PAPEL', 'PLÁSTICO', 'VIDRIO'];
+
+    // Construir la URL del modelo relativa a la ubicación actual de la página.
+    let modelUrl = (function() {
+      const modelFile = 'modelo_entrenado.onnx';
+      try {
+        if (window.location.protocol === 'file:') {
+          const path = window.location.pathname;
+          const basePath = path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1);
+          return basePath + 'modelo/' + modelFile;
+        } else {
+          const path = window.location.pathname;
+          const basePath = path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1);
+          return basePath + 'modelo/' + modelFile;
+        }
+      } catch (e) {
+        return 'modelo/' + modelFile;
+      }
+    })();
+
+    // Elements
+    const statusBox = document.getElementById('statusBox');
+    const modelPathEl = document.getElementById('modelPath');
+    const errorMsgEl = document.getElementById('errorMsg');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const btnCam = document.getElementById('btnCam');
+    const btnCapture = document.getElementById('btnCapture');
+    const resultContainer = document.getElementById('resultContainer');
+    const predClass = document.getElementById('predClass');
+    const predConf = document.getElementById('predConf');
+
+  modelPathEl.textContent = `URL modelo: ${modelUrl}`;
+
+    let session = null;
+    let stream = null;
+    let predicting = false;
+    let frozen = false; // indica si la vista está congelada
+
+    // ------------------ Modelo ------------------
+    async function loadModel() {
+      try {
+        const headResp = await fetch(modelUrl, { method: 'HEAD' });
+        if (!headResp.ok) {
+          console.error('HEAD request failed:', headResp.status, headResp.statusText);
+          statusBox.textContent = `Error al acceder al modelo: ${headResp.status} ${headResp.statusText}`;
+          statusBox.className = 'mb-4 px-4 py-2 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+          errorMsgEl.textContent = `URL: ${modelUrl}`;
+          errorMsgEl.classList.remove('hidden');
+          statusBox.appendChild(modelPathEl);
+          statusBox.appendChild(errorMsgEl);
+          return;
+        }
+      } catch (fetchErr) {
+        console.error('Error fetch/HEAD al acceder al modelo:', fetchErr);
+        statusBox.textContent = 'Error al cargar el modelo (comprobación de red/CORS)';
+        statusBox.className = 'mb-4 px-4 py-2 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+        errorMsgEl.textContent = `${fetchErr.message || fetchErr.toString()} — URL: ${modelUrl}`;
+        errorMsgEl.classList.remove('hidden');
+        statusBox.appendChild(modelPathEl);
+        statusBox.appendChild(errorMsgEl);
+        if (window.location.protocol === 'file:') {
+          const hint = document.createElement('p');
+          hint.className = 'text-xs mt-1';
+          hint.textContent = 'Sugerencia: sirve esta carpeta por HTTP (ej: cd web_webcam && python3 -m http.server 8000) y abre la página en http://localhost:8000/';
+          statusBox.appendChild(hint);
+        }
+        return;
+      }
+
+      try {
+        session = await ort.InferenceSession.create(modelUrl, { executionProviders: ['wasm'] });
+        statusBox.textContent = 'Modelo cargado correctamente ';
+        statusBox.className = 'mb-4 px-4 py-2 rounded-lg text-sm font-medium bg-green-100 text-green-800';
+        statusBox.appendChild(modelPathEl);
+      } catch (err) {
+        console.error('Error creando sesión ONNX:', err);
+        statusBox.textContent = 'Error al inicializar el modelo ';
+        statusBox.className = 'mb-4 px-4 py-2 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+        errorMsgEl.textContent = err.message || err.toString();
+        errorMsgEl.classList.remove('hidden');
+        statusBox.appendChild(modelPathEl);
+        statusBox.appendChild(errorMsgEl);
+      }
+    }
+
+    // ------------------ Preprocesamiento ------------------
+    function preprocessFromCanvas(ctx, size = 224) {
+      const imgData = ctx.getImageData(0, 0, size, size).data;
+      const floatData = new Float32Array(3 * size * size);
+      for (let i = 0; i < size * size; i++) {
+        floatData[i] = imgData[i * 4] / 255;
+        floatData[i + size * size] = imgData[i * 4 + 1] / 255;
+        floatData[i + 2 * size * size] = imgData[i * 4 + 2] / 255;
+      }
+      return new ort.Tensor('float32', floatData, [1, 3, size, size]);
+    }
+
+    async function inferTensor(tensor) {
+      const feeds = { [session.inputNames[0]]: tensor };
+      const outputMap = await session.run(feeds);
+      const probs = Object.values(outputMap)[0].data;
+      let best = 0;
+      for (let i = 1; i < probs.length; i++) if (probs[i] > probs[best]) best = i;
+      return { class_id: best, confidence: probs[best] };
+    }
+
+    // ------------------ Webcam control ------------------
+    btnCam.addEventListener('click', async () => {
+      if (!stream) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+          video.srcObject = stream;
+          await video.play();
+          btnCam.textContent = 'Detener Webcam';
+          btnCapture.disabled = false;
+          frozen = false;
+          startPredictLoop();
+        } catch (err) {
+          alert('No se pudo acceder a la webcam');
+          console.error(err);
+        }
+      } else {
+        stopWebcam();
+      }
+    });
+
+    function stopWebcam() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      predicting = false;
+      frozen = false;
+      video.classList.remove('hidden');
+      canvas.classList.add('hidden');
+      btnCam.textContent = 'Iniciar Webcam';
+      btnCapture.disabled = true;
+      resultContainer.classList.add('hidden');
+    }
+
+    // ------------------ Predict loop ------------------
+    function startPredictLoop() {
+      if (predicting) return;
+      const ctx = canvas.getContext('2d');
+      predicting = true;
+      async function loop() {
+        if (!predicting || frozen) return;
+        // Dibujar frame actual al canvas 224x224
+        ctx.drawImage(video, 0, 0, 224, 224);
+        const tensor = preprocessFromCanvas(ctx);
+        const res = await inferTensor(tensor);
+        predClass.textContent = CLASSES[res.class_id].toUpperCase();
+        predConf.textContent = `Confianza: ${(res.confidence * 100).toFixed(1)} %`;
+        resultContainer.classList.remove('hidden');
+        setTimeout(loop, 400); // ~2.5 fps para aliviar CPU
+      }
+      loop();
+    }
+
+    // ------------------ Capturar ------------------
+    btnCapture.addEventListener('click', () => {
+      if (!stream || frozen) return;
+      frozen = true; // pausa predicción
+      // Copiar frame a canvas tamaño real para mostrar
+      const ctxCanvas = canvas.getContext('2d');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctxCanvas.drawImage(video, 0, 0, canvas.width, canvas.height);
+      video.classList.add('hidden');
+      canvas.classList.remove('hidden');
+      btnCapture.disabled = true;
+    });
+
+    // ------------------ Init ------------------
+    loadModel();
+  </script>
+</body>
+</html>

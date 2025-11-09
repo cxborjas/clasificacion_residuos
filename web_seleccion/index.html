@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evaluación experimental de un modelo YOLOv8 — Clasificación de residuos</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Feather Icons -->
+  <script src="https://unpkg.com/feather-icons"></script>
+  <!-- ONNX Runtime Web -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+</head>
+<body class="bg-white min-h-screen flex flex-col items-center py-8">
+  <header class="text-center mb-6">
+    <h1 class="text-xl font-bold text-gray-800">Evaluación experimental de un modelo YOLOv8 para la clasificación automatizada de residuos sólidos mediante visión por computador</h1>
+    <p class="text-sm text-gray-600 mt-2">Experimental Evaluation of a YOLOv8 Model for Automated Solid Waste Classification Using Computer Vision</p>
+  </header>
+  <section id="statusBox" class="mb-2 px-4 py-2 rounded-lg text-sm font-medium bg-yellow-100 text-yellow-800">
+    Cargando modelo…
+    <p id="modelPath" class="text-xs break-all mt-1"></p>
+    <p id="errorMsg" class="text-xs mt-1 hidden"></p>
+  </section>
+  <!-- Contenedor principal -->
+  <main class="w-full max-w-xl bg-gray-50 shadow-md rounded-xl p-6">
+    <label for="fileInput" class="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
+      <i data-feather="image" class="w-8 h-8 text-gray-400 mx-auto mb-2"></i>
+      <span class="text-gray-600">Seleccionar imagen</span>
+      <input id="fileInput" type="file" accept="image/*" class="hidden" />
+    </label>
+    <div id="previewContainer" class="mt-6 hidden">
+      <img id="previewImg" alt="Vista previa" class="max-h-64 mx-auto rounded-md" />
+    </div>
+    <div id="resultContainer" class="mt-6 text-center hidden">
+    <h2 id="predClass" class="text-2xl font-bold text-blue-800"></h2>
+      <p id="predConf" class="text-gray-700"></p>
+    </div>
+  </main>
+  <script>
+    feather.replace();
+  const CLASSES = ['CARTÓN', 'METAL', 'PAPEL', 'PLÁSTICO', 'VIDRIO'];
+  let modelUrl = (function() {
+    const modelFile = 'modelo_entrenado.onnx';
+    try {
+      if (window.location.protocol === 'file:') {
+        const path = window.location.pathname;
+        const basePath = path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1);
+        return basePath + 'modelo/' + modelFile;
+      } else {
+        const path = window.location.pathname;
+        const basePath = path.endsWith('/') ? path : path.substring(0, path.lastIndexOf('/') + 1);
+        return basePath + 'modelo/' + modelFile;
+      }
+    } catch (e) {
+      return 'modelo/' + modelFile;
+    }
+  })();
+    const statusBox = document.getElementById('statusBox');
+    const modelPathEl = document.getElementById('modelPath');
+    const errorMsgEl = document.getElementById('errorMsg');
+    const fileInput = document.getElementById('fileInput');
+    const previewContainer = document.getElementById('previewContainer');
+    const previewImg = document.getElementById('previewImg');
+    const resultContainer = document.getElementById('resultContainer');
+    const predClass = document.getElementById('predClass');
+    const predConf = document.getElementById('predConf');
+    let session = null;
+  modelPathEl.textContent = `URL modelo: ${modelUrl}`;
+    async function loadModel() {
+      try {
+        const headResp = await fetch(modelUrl, { method: 'HEAD' });
+        if (!headResp.ok) {
+          console.error('HEAD request failed:', headResp.status, headResp.statusText);
+          statusBox.textContent = `Error al acceder al modelo: ${headResp.status} ${headResp.statusText}`;
+          statusBox.className = 'mb-2 px-4 py-2 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+          errorMsgEl.textContent = `URL: ${modelUrl}`;
+          errorMsgEl.classList.remove('hidden');
+          statusBox.appendChild(modelPathEl);
+          statusBox.appendChild(errorMsgEl);
+          return;
+        }
+      } catch (fetchErr) {
+        console.error('Error fetch/HEAD al acceder al modelo:', fetchErr);
+        statusBox.textContent = 'Error al cargar el modelo (comprobación de red/CORS)';
+        statusBox.className = 'mb-2 px-4 py-2 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+        errorMsgEl.textContent = `${fetchErr.message || fetchErr.toString()} — URL: ${modelUrl}`;
+        errorMsgEl.classList.remove('hidden');
+        statusBox.appendChild(modelPathEl);
+        statusBox.appendChild(errorMsgEl);
+        if (window.location.protocol === 'file:') {
+          const hint = document.createElement('p');
+          hint.className = 'text-xs mt-1';
+          hint.textContent = 'Sugerencia: sirve esta carpeta por HTTP (ej: cd web_seleccion && python3 -m http.server 8000) y abre la página en http://localhost:8000/';
+          statusBox.appendChild(hint);
+        }
+        return;
+      }
+      try {
+        session = await ort.InferenceSession.create(modelUrl, { executionProviders: ['wasm'] });
+        statusBox.textContent = 'Modelo cargado correctamente';
+        statusBox.className = 'mb-2 px-4 py-2 rounded-lg text-sm font-medium bg-green-100 text-green-800';
+        statusBox.appendChild(modelPathEl);
+      } catch (err) {
+        console.error('Error creando sesión ONNX:', err);
+        statusBox.textContent = 'Error al inicializar el modelo';
+        statusBox.className = 'mb-2 px-4 py-2 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+        errorMsgEl.textContent = err.message || err.toString();
+        errorMsgEl.classList.remove('hidden');
+        statusBox.appendChild(modelPathEl);
+        statusBox.appendChild(errorMsgEl);
+      }
+    }
+
+    function preprocess(img) {
+      const size = 224;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, size, size);
+      const { data } = ctx.getImageData(0, 0, size, size);
+      const floatData = new Float32Array(3 * size * size);
+      for (let i = 0; i < size * size; i++) {
+        floatData[i] = data[i * 4] / 255;                    // R
+        floatData[i + size * size] = data[i * 4 + 1] / 255;  // G
+        floatData[i + 2 * size * size] = data[i * 4 + 2] / 255; // B
+      }
+      return new ort.Tensor('float32', floatData, [1, 3, size, size]);
+    }
+
+    async function predict(imgEl) {
+      if (!session) return null;
+      const tensor = preprocess(imgEl);
+      const feeds = { [session.inputNames[0]]: tensor };
+      const outputMap = await session.run(feeds);
+      const probs = Object.values(outputMap)[0].data;
+      console.log('Input:', session.inputNames[0], 'Output:', session.outputNames[0]);
+      let best = 0;
+      for (let i = 1; i < probs.length; i++) if (probs[i] > probs[best]) best = i;
+      return { class_id: best, confidence: probs[best] };
+    }
+
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file || !session) return;
+      previewImg.src = URL.createObjectURL(file);
+      previewContainer.classList.remove('hidden');
+      resultContainer.classList.add('hidden');
+      previewImg.onload = async () => {
+        const res = await predict(previewImg);
+        if (!res) return;
+        predClass.textContent = CLASSES[res.class_id].toUpperCase();
+        predConf.textContent = `Confianza: ${(res.confidence * 100).toFixed(1)} %`;
+        resultContainer.classList.remove('hidden');
+      };
+    });
+    loadModel();
+  </script>
+</body>
+</html>
